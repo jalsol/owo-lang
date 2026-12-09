@@ -1,0 +1,400 @@
+#!/usr/bin/env bash
+set -eu
+
+compiler=$(realpath "$1")
+examples=$(realpath "$2")
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+cd "$work"
+
+check_status() {
+    expected_status=$1
+    shift
+    actual_status=0
+    "$@" >actual.out 2>actual.err || actual_status=$?
+    if [ "$actual_status" -ne "$expected_status" ]; then
+        printf '%s: expected exit %d, got %d\n' "$case_name" "$expected_status" "$actual_status" >&2
+        cat actual.out actual.err >&2
+        exit 1
+    fi
+}
+
+build() {
+    check_status 0 "$compiler" build "$case_name.owo"
+    diff -u /dev/null actual.out
+    diff -u /dev/null actual.err
+}
+
+success() {
+    case_name=$1
+    expected=$2
+    input=${3-}
+    cat > "$case_name.owo"
+    build
+    printf '%s' "$input" | check_status 0 "./$case_name"
+    printf '%s' "$expected" >expected.out
+    diff -u expected.out actual.out
+    diff -u /dev/null actual.err
+}
+
+runtime_error() {
+    case_name=$1
+    expected=$2
+    input=${3-}
+    stdout=${4-}
+    cat > "$case_name.owo"
+    build
+    printf '%s' "$input" | check_status 1 "./$case_name"
+    printf '%s' "$stdout" >expected.out
+    diff -u expected.out actual.out
+    printf '%s.owo:%s\n' "$case_name" "$expected" >expected.err
+    diff -u expected.err actual.err
+}
+
+build_error() {
+    case_name=$1
+    expected=$2
+    cat > "$case_name.owo"
+    check_status 1 "$compiler" build "$case_name.owo"
+    diff -u /dev/null actual.out
+    printf '%s.owo:%s\n' "$case_name" "$expected" >expected.err
+    diff -u expected.err actual.err
+    test ! -e "$case_name"
+}
+
+success data $'42\n3.14\nHello, world!\nAlice\n2\nriu\nphake\nNVM BUT\n' < "$examples/data.owo"
+success arithmetic $'45\n39\n126\n14.0\n' < "$examples/arithmetic.owo"
+
+success numbers $'3.0\n22\n1000000000000000000000000000000\nhaha!\nha\n\n-1.5\nriu\nphake\nriu\nriu\nphake\n' <<'OWO'
+scream out loud (8 minuz 2 pluz 3 muwipwy 2) dividid 4! owo
+scream out loud 7 muwipwy 4 minuz 4 minuz 2! owo
+scream out loud 999999999999999999999999999999 pluz 1! owo
+scream out loud "ha" muwipwy 2 pluz "!"! owo
+scream out loud riu muwipwy "ha"! owo
+scream out loud "ha" muwipwy -2! owo
+scream out loud -2 pluz .5! owo
+scream out loud 2 less than 3! owo
+scream out loud 2 literally same fr fr 3! owo
+scream out loud -2.0 literally same fr fr -2! owo
+scream out loud "abc" less than "b"! owo
+scream out loud 9007199254740993 literally same fr fr 9007199254740992.0! owo
+OWO
+
+success truth $'empty\ntrue\n' <<'OWO'
+Iz 0? scream out loud "zero"! owo plz
+Iz -0.0? scream out loud "decimal"! owo plz
+Iz ""? scream out loud "text"! owo plz
+Iz []? scream out loud "array"! owo plz
+Iz {}? scream out loud "object"! owo plz
+Iz phake? scream out loud "phake"! owo
+aww nooo, then scream out loud "empty"! owo plz
+Iz [phake]? scream out loud "true"! owo plz
+OWO
+
+runtime_error incompatible '1:19: incompatible operands for minuz' <<'OWO'
+scream out loud 1 minuz "a"! owo
+OWO
+
+runtime_error zero_divisor '2:20: division by zero' <<'OWO'
+NVM BUT: use a float zero
+scream out loud 10 dividid -0.0! owo
+OWO
+
+runtime_error integer_zero_divisor '1:19: division by zero' <<'OWO'
+scream out loud 3 dividid 0! owo
+OWO
+
+runtime_error invalid_repeat '1:21: incompatible operands for muwipwy' <<'OWO'
+scream out loud "a" muwipwy 1.5! owo
+OWO
+
+runtime_error incomparable '1:19: incompatible operands for less than' <<'OWO'
+scream out loud 1 less than "1"! owo
+OWO
+
+success aliasing $'Bo\n42\n7\n9\nriu\nphake\n' <<'OWO'
+a itz [{name: "Alice"}, 2]! owo
+b itz a! owo
+b[0]["name"] itz "Bo"! owo
+b[0]["age"] itz 42! owo
+b[-1] itz 7! owo
+scream out loud a[0]["name"]! owo
+scream out loud a[0]["age"]! owo
+scream out loud a[1]! owo
+scream out loud [9][-1]! owo
+scream out loud a literally same fr fr [{age: 42, name: "Bo"}, 7]! owo
+scream out loud a literally same fr fr [{age: 42, name: "Bo"}, 8]! owo
+OWO
+
+success cycles $'[[...], 1]\n{"self": {...}}\nriu\nphake\nriu\n[[0], [0]]\n' <<'OWO'
+a itz [0, 1]! owo
+a[0] itz a! owo
+b itz [0, 1]! owo
+b[0] itz b! owo
+x itz {}! owo
+x["self"] itz x! owo
+y itz {}! owo
+y["self"] itz y! owo
+scream out loud a! owo
+scream out loud x! owo
+scream out loud a literally same fr fr b! owo
+b[1] itz 2! owo
+scream out loud a literally same fr fr b! owo
+scream out loud x literally same fr fr y! owo
+child itz [0]! owo
+scream out loud [child, child]! owo
+OWO
+
+runtime_error missing_key '2:17: object has no key "missing"' <<'OWO'
+obj itz {}! owo
+scream out loud obj["missing"]! owo
+OWO
+
+runtime_error huge_index '1:17: array index out of range' <<'OWO'
+scream out loud [1][99999999999999999999999999999]! owo
+OWO
+
+runtime_error negative_index '2:1: array index out of range' <<'OWO'
+a itz [0]! owo
+a[-2] itz 1! owo
+OWO
+
+runtime_error fractional_index '1:17: array index must be an integer' <<'OWO'
+scream out loud [0][0.0]! owo
+OWO
+
+runtime_error wrong_key '2:1: object key must be text' <<'OWO'
+obj itz {}! owo
+obj[1] itz "a"! owo
+OWO
+
+runtime_error no_subscript '1:17: only arrays and objects can be indexed' <<'OWO'
+scream out loud "abc"[0]! owo
+OWO
+
+success bindings $'high\n42\nglobal\nlocal\nglobal\n' <<'OWO'
+I haz a score! owo
+score itz 0! owo
+score itz "high"! owo
+Iz riu? answer itz 42! owo plz
+Iz phake? scream out loud undefined! owo plz
+outer itz "global"! owo
+CALL ME use_global ()
+    HERE'S UR outer! owo
+plz
+CALL ME use_local ()
+    I haz a outer! owo
+    outer itz "local"! owo
+    HERE'S UR outer! owo
+plz
+scream out loud score! owo
+scream out loud answer! owo
+scream out loud use_global()! owo
+scream out loud use_local()! owo
+scream out loud outer! owo
+OWO
+
+runtime_error uninitialized '2:17: uninitialized name "later"' <<'OWO'
+I haz a later! owo
+scream out loud later! owo
+OWO
+
+runtime_error unknown_read '1:17: uninitialized name "missing"' <<'OWO'
+scream out loud missing! owo
+OWO
+
+runtime_error shadowed '3:17: uninitialized local name "x"' <<'OWO'
+x itz 5! owo
+CALL ME shadow ()
+scream out loud x! owo
+Iz phake? x itz 12! owo plz
+plz
+shadow()! owo
+OWO
+
+build_error duplicate_binding '4:1: duplicate declaration of "x"' <<'OWO'
+Iz riu?
+I haz a x! owo
+aww nooo, then
+I haz a x! owo
+plz
+OWO
+
+success evaluation $'1\n2\n3\n4\n5\n45\n6\n7\n7\n8\n9\n0\n8\n' <<'OWO'
+CALL ME mark (n)
+    scream out loud n! owo
+    HERE'S UR n! owo
+plz
+CALL ME pair (left, right)
+    HERE'S UR left muwipwy 10 pluz right! owo
+plz
+CALL ME target (items)
+    scream out loud 9! owo
+    HERE'S UR items! owo
+plz
+scream out loud mark(1) pluz mark(2)! owo
+scream out loud pair(mark(4), mark(5))! owo
+items itz [mark(6), {k: mark(7)}]! owo
+scream out loud items[1]["k"]! owo
+target(items)[mark(0)] itz mark(8)! owo
+scream out loud items[0]! owo
+OWO
+
+success functions $'15\n' < "$examples/functions.owo"
+
+success function_semantics $'7\nNone\nriu\nphake\n' <<'OWO'
+CALL ME change (items)
+    items[0] itz 7! owo
+    items itz [0]! owo
+plz
+CALL ME even (n)
+    Iz n literally same fr fr 0? HERE'S UR riu! owo plz
+    HERE'S UR odd(n minuz 1)! owo
+    scream out loud "after return"! owo
+plz
+CALL ME odd (n)
+    Iz n literally same fr fr 0? HERE'S UR phake! owo plz
+    HERE'S UR even(n minuz 1)! owo
+plz
+values itz [1]! owo
+result itz change(values)! owo
+scream out loud values[0]! owo
+scream out loud result! owo
+Iz result? scream out loud "None was truthy"! owo plz
+scream out loud even(6)! owo
+scream out loud odd(6)! owo
+OWO
+
+success nested_return $'9\n' <<'OWO'
+CALL ME first (values)
+    aaa im looping for value in values
+        WUT????? value
+            OMG itz 0
+            OMG NO WAY HERE'S UR value! owo
+        plz
+    plz
+    HERE'S UR -1! owo
+plz
+scream out loud first([0, 9, 3])! owo
+OWO
+
+runtime_error arity '4:17: f expects 1 arguments, got 0' <<'OWO'
+CALL ME f (x) HERE'S UR x! owo plz
+
+
+scream out loud f()! owo
+OWO
+
+runtime_error unknown_call '1:1: unknown function "missing"' <<'OWO'
+missing()! owo
+OWO
+
+build_error duplicate_parameter '1:15: duplicate declaration of "x"' <<'OWO'
+CALL ME f (x, x) plz
+OWO
+
+build_error duplicate_function '2:9: duplicate function "f"' <<'OWO'
+CALL ME f () plz
+CALL ME f () plz
+OWO
+
+build_error outside_return '1:1: return outside a function' <<'OWO'
+HERE'S UR 2! owo
+OWO
+
+success control $'2\n4\n6\nThe counter reached 10\nThe number is 2\n' < "$examples/control.owo"
+
+success loop_edges $'4\n[1, 2]\n4\n3\n[1, 3]\n' <<'OWO'
+items itz [1, 2]! owo
+aaa im looping for n in items
+    n itz n muwipwy 2! owo
+plz
+scream out loud n! owo
+scream out loud items! owo
+aaa im looping for n in []
+    scream out loud "empty array"! owo
+plz
+im in a loop omg while phake
+    scream out loud "false condition"! owo
+plz
+scream out loud n! owo
+aaa im looping for n in items
+    items[1] itz 3! owo
+plz
+scream out loud n! owo
+scream out loud items! owo
+OWO
+
+runtime_error loop_type '1:25: for loop requires an array' <<'OWO'
+aaa im looping for n in "array"
+plz
+OWO
+
+success switch_edges $'2\n1\n2\nfirst\ndefault\n4\n' <<'OWO'
+CALL ME mark (value)
+    scream out loud value! owo
+    HERE'S UR value! owo
+plz
+WUT????? mark(2)
+    OMG itz mark(1) scream out loud "wrong"! owo
+    OMG itz mark(2) scream out loud "first"! owo
+    OMG itz mark(2) scream out loud "second"! owo
+    OMG NO WAY scream out loud "wrong default"! owo
+plz
+WUT????? 3
+    OMG itz 2 scream out loud "wrong"! owo
+    OMG NO WAY scream out loud "default"! owo
+plz
+WUT????? 3
+    OMG itz 2 scream out loud "wrong"! owo
+plz
+scream out loud 4! owo
+OWO
+
+success input $'005\n5\n' $'005\r\n' < "$examples/input.owo"
+
+success line_endings $'first\n\nthird\nlast\n' $'first\r\n\rthird\nlast' <<'OWO'
+GIMME first! owo
+GIMME second! owo
+GIMME third! owo
+GIMME fourth! owo
+scream out loud first! owo
+scream out loud second! owo
+scream out loud third! owo
+scream out loud fourth! owo
+OWO
+
+success conversion $'-4\n2\n0\n10000000000000000000000000001\n' <<'OWO'
+scream out loud int("-0004")! owo
+scream out loud int("+002")! owo
+scream out loud int("-0")! owo
+scream out loud int("10000000000000000000000000001")! owo
+OWO
+
+for value in '0xff' '1.5' '1_000' ' 5' '5 ' '+' ''; do
+    runtime_error bad_integer '2:17: int expects a signed decimal integer string' "$value"$'\n' <<'OWO'
+GIMME text! owo
+scream out loud int(text)! owo
+OWO
+done
+
+runtime_error integer_type '1:17: int expects a signed decimal integer string' <<'OWO'
+scream out loud int(5)! owo
+OWO
+
+runtime_error integer_arity '1:17: int expects 1 arguments, got 2' <<'OWO'
+scream out loud int("3", "4")! owo
+OWO
+
+runtime_error eof '2:1: end of input' $'only one line\n' <<'OWO'
+GIMME first! owo
+GIMME second! owo
+OWO
+
+for input in 0 1 5; do
+    case "$input" in
+        0|1) expected=$'1\n' ;;
+        5) expected=$'120\n' ;;
+    esac
+    success "factorial_$input" "$expected" "$input"$'\n' < "$examples/factorial.owo"
+done

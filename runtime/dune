@@ -1,0 +1,5 @@
+(library
+ (name owo_runtime)
+ (public_name owo.runtime)
+ (libraries core zarith)
+ (preprocess (pps ppx_jane)))

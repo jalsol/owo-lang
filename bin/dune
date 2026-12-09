@@ -1,0 +1,5 @@
+(executable
+ (name main)
+ (public_name owo)
+ (libraries owo_compiler owo_runtime core core_unix core_unix.command_unix
+            core_unix.filename_unix core_unix.sys_unix stdio))

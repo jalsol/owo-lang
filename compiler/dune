@@ -1,0 +1,10 @@
+(library
+ (name owo_compiler)
+ (libraries core)
+ (preprocess (pps ppx_sexp_conv)))
+
+(ocamllex lexer)
+
+(menhir
+ (modules parser)
+ (flags --strict --explain))

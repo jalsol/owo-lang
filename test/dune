@@ -1,0 +1,26 @@
+(rule
+ (alias runtest)
+ (deps native.sh ../runtime/owo_runtime.cmxa ../runtime/owo_runtime.a
+       ../runtime/.owo_runtime.objs/byte/owo_runtime.cmi
+       ../runtime/.owo_runtime.objs/native/owo_runtime.cmx)
+ (action (run bash %{dep:native.sh} %{exe:../bin/main.exe})))
+
+(test
+ (name frontend_test)
+ (modules frontend_test)
+ (libraries owo_compiler))
+
+(rule
+ (alias runtest)
+ (deps language.sh (glob_files ../examples/*.owo)
+       ../runtime/owo_runtime.cmxa ../runtime/owo_runtime.a
+       ../runtime/.owo_runtime.objs/byte/owo_runtime.cmi
+       ../runtime/.owo_runtime.objs/native/owo_runtime.cmx)
+ (action (run bash %{dep:language.sh} %{exe:../bin/main.exe} ../examples)))
+
+(library
+ (name owo_expect_tests)
+ (modules owo_expect_tests)
+ (libraries base base_quickcheck sexplib stdio owo_compiler owo_runtime)
+ (inline_tests)
+ (preprocess (pps ppx_jane ppx_expect)))

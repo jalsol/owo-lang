@@ -1,0 +1,22 @@
+opam-version: "2.0"
+synopsis: "Native compiler for the OwO language"
+depends: [
+  "ocaml" {>= "5.1"}
+  "dune" {>= "3.13"}
+  "menhir"
+  "ocamlfind"
+  "core" {>= "v0.17"}
+  "core_unix" {>= "v0.17"}
+  "stdio" {>= "v0.17"}
+  "ppx_jane" {>= "v0.17"}
+  "ppx_sexp_conv" {>= "v0.17"}
+  "sexplib" {with-test & >= "v0.17"}
+  "base" {with-test & >= "v0.17"}
+  "base_quickcheck" {with-test & >= "v0.17"}
+  "ppx_expect" {with-test & >= "v0.17"}
+  "zarith"
+]
+build: [
+  ["dune" "build" "-p" name "-j" jobs "@install"]
+  ["dune" "runtest" "-p" name "-j" jobs] {with-test}
+]
