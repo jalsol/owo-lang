@@ -23,9 +23,17 @@ let slot context name =
 
 let frame_slot = Printf.sprintf "%s.(%d)"
 
-let write_slot context name =
+let emit_write_slot context name write_value =
   let frame, index = slot context name in
-  frame_slot frame (Option.value_exn index)
+  let index = Option.value_exn index in
+  if String.equal frame "_locals" then (
+    emit context "_locals.(%d) <- (" index;
+    write_value ();
+    emit context ")")
+  else (
+    emit context "R.global_set globals %d (" index;
+    write_value ();
+    emit context ")")
 
 let emit_binary context op left right =
   let arithmetic name = emit context "R.%s %S %s %s" name (location op.span) left right in
@@ -40,12 +48,19 @@ let emit_binary context op left right =
 let emit_call context name span arguments =
   let values = String.concat ~sep:"; " arguments in
   let at = location span in
-  if String.equal name "int" then
-    emit context "R.builtin_int %S [|%s|]" at values
-  else if Map.mem context.program.functions name then
-    emit context "fn_%s %S [|%s|]" name at values
-  else
-    emit context "ignore [|%s|]; R.unknown_function %S %S" values at name
+  match name with
+  | "int" -> emit context "R.builtin_int %S [|%s|]" at values
+  | "chan" -> emit context "R.builtin_chan %S [|%s|]" at values
+  | "send" -> emit context "R.builtin_send %S [|%s|]" at values
+  | "recv" -> emit context "R.builtin_recv %S [|%s|]" at values
+  | "close" -> emit context "R.builtin_close %S [|%s|]" at values
+  | "mutex" -> emit context "R.builtin_mutex %S [|%s|]" at values
+  | "lock" -> emit context "R.builtin_lock %S [|%s|]" at values
+  | "unlock" -> emit context "R.builtin_unlock %S [|%s|]" at values
+  | _ when Map.mem context.program.functions name ->
+      emit context "fn_%s %S [|%s|]" name at values
+  | _ ->
+      emit context "ignore [|%s|]; R.unknown_function %S %S" values at name
 
 let rec expression context expr =
   let scoped write =
@@ -60,9 +75,14 @@ let rec expression context expr =
   | Boolean value -> emit context "R.Boolean %b" value
   | Name name ->
       let frame, index = slot context name in
-      let value = Option.value_map index ~default:"R.Unbound" ~f:(frame_slot frame) in
-      emit context "R.read %S %S %b %s" (location expr.span) name
-        (String.equal frame "_locals") value
+      let is_local = String.equal frame "_locals" in
+      let value =
+        match index with
+        | None -> "R.Unbound"
+        | Some index when is_local -> frame_slot "_locals" index
+        | Some index -> Printf.sprintf "(R.global_get globals %d)" index
+      in
+      emit context "R.read %S %S %b %s" (location expr.span) name is_local value
   | Array values ->
       scoped (fun () ->
           let values = List.map values ~f:(bind_expression context) in
@@ -102,11 +122,10 @@ let rec statements context body =
 and statement context stmt =
   let at = location stmt.span in
   match stmt.node with
-  | Declare _ -> ()
+  | Declare _ | Global _ -> ()
   | Assign (Binding name, value) ->
-      emit context "%s <- (" (write_slot context name);
-      expression context value;
-      emit context ");\n"
+      emit_write_slot context name (fun () -> expression context value);
+      emit context ";\n"
   | Assign (Element (container, key), value) ->
       emit context "(\n";
       (* Assignment evaluates its right side before the target, as in Python. *)
@@ -118,11 +137,20 @@ and statement context stmt =
       emit context "R.output %S (" at;
       expression context value;
       emit context ");\n"
-  | Input name -> emit context "%s <- R.input %S;\n" (write_slot context name) at
+  | Input name ->
+      emit_write_slot context name (fun () -> emit context "R.input %S" at);
+      emit context ";\n"
   | Invoke call ->
       emit context "ignore (";
       expression context call;
       emit context ");\n"
+  | Spawn { node = Call (name, arguments); span } ->
+      emit context "(\n";
+      let arguments = List.map arguments ~f:(bind_expression context) in
+      emit context "R.spawn (fun () -> ignore (";
+      emit_call context name span arguments;
+      emit context ")));\n"
+  | Spawn _ -> assert false
   | Return value ->
       emit context "(R.return (";
       expression context value;
@@ -138,12 +166,13 @@ and statement context stmt =
   | While (condition, body) ->
       emit context "while R.truth (";
       expression context condition;
-      emit context ") do\n";
+      emit context ") do\nR.safepoint ();\n";
       statements context body;
       emit context "done;\n"
   | For (name, values, body) ->
-      emit context "Array.iter (fun element ->\n%s <- element;\n"
-        (write_slot context name);
+      emit context "Array.iter (fun element ->\nR.safepoint ();\n";
+      emit_write_slot context name (fun () -> emit context "element");
+      emit context ";\n";
       statements context body;
       emit context ") (R.elements %S (" (location values.span);
       expression context values;
@@ -168,8 +197,11 @@ let function_definition context keyword function_ =
   emit context "R.check_arity call_location %S %d arguments;\n"
     definition.name.node (List.length definition.parameters);
   emit context "let _locals = R.frame %d in\n" (Resolve.size function_.locals);
+  emit context "R.safepoint ();\n";
   List.iteri definition.parameters ~f:(fun index parameter ->
-      emit context "%s <- arguments.(%d);\n" (write_slot context parameter.node) index);
+      emit_write_slot context parameter.node (fun () ->
+          emit context "arguments.(%d)" index);
+      emit context ";\n");
   emit context "try\n";
   List.iter definition.body ~f:(statement context);
   emit context "R.None_value\nwith R.Return value -> value\n"
@@ -177,7 +209,7 @@ let function_definition context keyword function_ =
 let program items =
   let program = Resolve.program items in
   let context = { program; locals = None; buffer = Buffer.create 1024; counter = ref 0 } in
-  emit context "module R = Owo_runtime\nlet globals = R.frame %d\n"
+  emit context "module R = Owo_runtime\nlet globals = R.global_frame %d\n"
     (Resolve.size program.globals);
   Map.data program.functions
   |> List.iteri ~f:(fun index function_ ->

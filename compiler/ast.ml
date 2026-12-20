@@ -30,10 +30,12 @@ type target = Binding of string | Element of expr * expr
 type stmt = statement located
 and statement =
   | Declare of string
+  | Global of string
   | Assign of target * expr
   | Print of expr
   | Input of string
   | Invoke of expr
+  | Spawn of expr
   | Return of expr
   | If of expr * stmt list * stmt list
   | While of expr * stmt list

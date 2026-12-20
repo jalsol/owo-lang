@@ -1,0 +1,52 @@
+NVM BUT: Goroutine-style concurrency with channels.
+CALL ME producer (jobs, count)
+    i itz 1! owo
+    im in a loop omg while i less than count pluz 1
+        send(jobs, i)! owo
+        i itz i pluz 1! owo
+    plz
+    close(jobs)! owo
+plz
+
+CALL ME squarer (jobs, results)
+    job itz recv(jobs)! owo
+    im in a loop omg while job
+        send(results, job muwipwy job)! owo
+        job itz recv(jobs)! owo
+    plz
+plz
+
+jobs itz chan(2)! owo
+results itz chan(4)! owo
+YEET producer(jobs, 4)! owo
+YEET squarer(jobs, results)! owo
+total itz 0! owo
+aaa im looping for _k in [1, 2, 3, 4]
+    total itz total pluz recv(results)! owo
+plz
+scream out loud total! owo
+
+NVM BUT: Mutex protecting a shared counter across parallel tasks.
+CALL ME bump (m, done_ch)
+    MR WORLDWIDE counter! owo
+    i itz 0! owo
+    im in a loop omg while i less than 100
+        lock(m)! owo
+        counter itz counter pluz 1! owo
+        unlock(m)! owo
+        i itz i pluz 1! owo
+    plz
+    send(done_ch, 1)! owo
+plz
+
+m itz mutex()! owo
+counter itz 0! owo
+done_ch itz chan(4)! owo
+YEET bump(m, done_ch)! owo
+YEET bump(m, done_ch)! owo
+YEET bump(m, done_ch)! owo
+YEET bump(m, done_ch)! owo
+aaa im looping for _k in [1, 2, 3, 4]
+    recv(done_ch)! owo
+plz
+scream out loud counter! owo

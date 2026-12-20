@@ -36,6 +36,17 @@ let () =
   expect_error "CALL ME f ()\nIz riu?\nplz\n" 4 1;
   expect_error "x! owo" 1 1;
   expect_error "f() itz 2! owo" 1 1;
+  expect_error "YEET x! owo" 1 6;
+  expect_error "MR\nWORLDWIDE x! owo" 2 1;
+  (match parse "MR itz 1! owo WORLDWIDE itz 2! owo CALL ME f () MR WORLDWIDE x! owo plz" with
+  | [Statement { node = Assign (Binding "MR", _); _ };
+     Statement { node = Assign (Binding "WORLDWIDE", _); _ };
+     Function { body = [{ node = Global "x"; _ }]; _ }] -> ()
+  | _ -> failwith "MR WORLDWIDE phrase or standalone identifiers parsed incorrectly");
+  (match parse "YEETed itz 1! owo YEET f(1)! owo" with
+  | [Statement { node = Assign (Binding "YEETed", _); _ };
+     Statement { node = Spawn { node = Call ("f", [_]); _ }; _ }] -> ()
+  | _ -> failwith "YEET keyword or YEETed identifier parsed incorrectly");
   match parse {|
 CALL ME f (x, y)
 Iz x?

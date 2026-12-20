@@ -398,3 +398,280 @@ for input in 0 1 5; do
     esac
     success "factorial_$input" "$expected" "$input"$'\n' < "$examples/factorial.owo"
 done
+
+success concurrency_example $'30\n400\n' < "$examples/concurrency.owo"
+
+success spawn_waits_and_captures $'1\n2\n3\n60\n' <<'OWO'
+CALL ME mark (n)
+    scream out loud n! owo
+    HERE'S UR n! owo
+plz
+CALL ME emit (ch, v)
+    send(ch, v)! owo
+plz
+ch itz chan(3)! owo
+aaa im looping for i in [1, 2, 3]
+    YEET emit(ch, mark(i) muwipwy 10)! owo
+plz
+total itz 0! owo
+aaa im looping for _k in [1, 2, 3]
+    total itz total pluz recv(ch)! owo
+plz
+scream out loud total! owo
+OWO
+
+success buffered_close_drain $'a\nb\nNone\nriu\nphake\nriu\n<channel>\n' <<'OWO'
+ch itz chan(2)! owo
+send(ch, "a")! owo
+send(ch, "b")! owo
+close(ch)! owo
+scream out loud recv(ch)! owo
+scream out loud recv(ch)! owo
+scream out loud recv(ch)! owo
+scream out loud ch literally same fr fr ch! owo
+scream out loud ch literally same fr fr chan()! owo
+Iz ch? scream out loud "riu"! owo plz
+scream out loud ch! owo
+OWO
+
+success close_wakes_receivers $'None\nNone\n' <<'OWO'
+CALL ME waiter (ch, out)
+    send(out, recv(ch))! owo
+plz
+ch itz chan()! owo
+out itz chan(2)! owo
+YEET waiter(ch, out)! owo
+YEET waiter(ch, out)! owo
+close(ch)! owo
+scream out loud recv(out)! owo
+scream out loud recv(out)! owo
+OWO
+
+success cooperative_fairness $'done\n' <<'OWO'
+CALL ME spin (ch, id)
+    i itz 0! owo
+    im in a loop omg while i less than 200
+        i itz i pluz 1! owo
+    plz
+    send(ch, id)! owo
+plz
+ch itz chan(2)! owo
+YEET spin(ch, 1)! owo
+YEET spin(ch, 2)! owo
+total itz recv(ch) pluz recv(ch)! owo
+Iz total literally same fr fr 3?
+    scream out loud "done"! owo
+plz
+OWO
+
+success fanout_fanin $'55\n' <<'OWO'
+CALL ME square (n, out)
+    send(out, n muwipwy n)! owo
+plz
+out itz chan()! owo
+i itz 1! owo
+im in a loop omg while i less than 6
+    YEET square(i, out)! owo
+    i itz i pluz 1! owo
+plz
+total itz 0! owo
+j itz 0! owo
+im in a loop omg while j less than 5
+    total itz total pluz recv(out)! owo
+    j itz j pluz 1! owo
+plz
+scream out loud total! owo
+OWO
+
+success return_after_recv $'42\n' <<'OWO'
+CALL ME sender (ch)
+    send(ch, 42)! owo
+plz
+CALL ME fetch (ch)
+    v itz recv(ch)! owo
+    HERE'S UR v! owo
+    scream out loud "unreachable"! owo
+plz
+ch itz chan()! owo
+YEET sender(ch)! owo
+scream out loud fetch(ch)! owo
+OWO
+
+runtime_error deadlock_recv '2:17: deadlock: all goroutines are asleep' <<'OWO'
+ch itz chan()! owo
+scream out loud recv(ch)! owo
+OWO
+
+runtime_error deadlock_send '2:1: deadlock: all goroutines are asleep' <<'OWO'
+ch itz chan()! owo
+send(ch, 1)! owo
+OWO
+
+runtime_error deadlock_child '2:5: deadlock: all goroutines are asleep' <<'OWO'
+CALL ME block_forever (ch)
+    recv(ch)! owo
+plz
+ch itz chan()! owo
+YEET block_forever(ch)! owo
+OWO
+
+runtime_error send_closed '3:1: send on closed channel' <<'OWO'
+ch itz chan()! owo
+close(ch)! owo
+send(ch, 1)! owo
+OWO
+
+runtime_error double_close '3:1: close of closed channel' <<'OWO'
+ch itz chan()! owo
+close(ch)! owo
+close(ch)! owo
+OWO
+
+runtime_error send_woken_by_close '2:5: send on closed channel' <<'OWO'
+CALL ME blocked_send (ch)
+    send(ch, 1)! owo
+plz
+CALL ME closer (ch)
+    close(ch)! owo
+plz
+ch itz chan()! owo
+YEET blocked_send(ch)! owo
+YEET closer(ch)! owo
+OWO
+
+runtime_error goroutine_error '2:23: division by zero' <<'OWO'
+CALL ME boom ()
+    scream out loud 1 dividid 0! owo
+plz
+YEET boom()! owo
+OWO
+
+runtime_error spawn_unknown '1:6: unknown function "nope"' <<'OWO'
+YEET nope()! owo
+OWO
+
+runtime_error bad_chan_cap '1:8: chan capacity must be a non-negative integer' <<'OWO'
+ch itz chan(-1)! owo
+OWO
+
+runtime_error send_non_chan '1:1: send expects a channel' <<'OWO'
+send(1, 2)! owo
+OWO
+
+runtime_error recv_non_chan '1:1: recv expects a channel' <<'OWO'
+recv(1)! owo
+OWO
+
+runtime_error close_non_chan '1:1: close expects a channel' <<'OWO'
+close(1)! owo
+OWO
+
+build_error shadow_chan '1:9: duplicate function "chan"' <<'OWO'
+CALL ME chan () plz
+OWO
+
+success parallel_objects $'0\n1\n2\n3\n' <<'OWO'
+CALL ME fill (obj, prefix, done_ch)
+    i itz 0! owo
+    im in a loop omg while i less than 50
+        key itz prefix! owo
+        obj[key] itz i! owo
+        i itz i pluz 1! owo
+    plz
+    send(done_ch, 1)! owo
+plz
+shared itz {}! owo
+done_ch itz chan(4)! owo
+YEET fill(shared, "a", done_ch)! owo
+YEET fill(shared, "b", done_ch)! owo
+YEET fill(shared, "c", done_ch)! owo
+YEET fill(shared, "d", done_ch)! owo
+aaa im looping for _k in [1, 2, 3, 4]
+    recv(done_ch)! owo
+plz
+Iz shared["a"] literally same fr fr 49? scream out loud 0! owo plz
+Iz shared["b"] literally same fr fr 49? scream out loud 1! owo plz
+Iz shared["c"] literally same fr fr 49? scream out loud 2! owo plz
+Iz shared["d"] literally same fr fr 49? scream out loud 3! owo plz
+OWO
+
+OWO_PROCS=1 success single_proc_concurrency $'30\n400\n' < "$examples/concurrency.owo"
+OWO_PROCS=4 success multi_proc_concurrency $'30\n400\n' < "$examples/concurrency.owo"
+
+success mutex_counter $'400\n<mutex>\nriu\nphake\nriu\n' <<'OWO'
+CALL ME bump (m, done_ch)
+    MR WORLDWIDE counter! owo
+    i itz 0! owo
+    im in a loop omg while i less than 100
+        lock(m)! owo
+        counter itz counter pluz 1! owo
+        unlock(m)! owo
+        i itz i pluz 1! owo
+    plz
+    send(done_ch, 1)! owo
+plz
+m itz mutex()! owo
+counter itz 0! owo
+done_ch itz chan(4)! owo
+YEET bump(m, done_ch)! owo
+YEET bump(m, done_ch)! owo
+YEET bump(m, done_ch)! owo
+YEET bump(m, done_ch)! owo
+aaa im looping for _k in [1, 2, 3, 4]
+    recv(done_ch)! owo
+plz
+scream out loud counter! owo
+scream out loud m! owo
+scream out loud m literally same fr fr m! owo
+scream out loud m literally same fr fr mutex()! owo
+Iz m? scream out loud "riu"! owo plz
+OWO
+
+success mr_worldwide_init $'42\n' <<'OWO'
+CALL ME init ()
+    MR WORLDWIDE g! owo
+    g itz 42! owo
+plz
+init()! owo
+scream out loud g! owo
+OWO
+
+build_error global_top_level '1:1: MR WORLDWIDE is only valid inside a function' <<'OWO'
+MR WORLDWIDE x! owo
+OWO
+
+build_error global_and_declare '2:5: "x" cannot be both local and global' <<'OWO'
+CALL ME f ()
+    MR WORLDWIDE x! owo
+    I haz a x! owo
+plz
+OWO
+
+build_error global_and_param '2:5: "x" cannot be both local and global' <<'OWO'
+CALL ME f (x)
+    MR WORLDWIDE x! owo
+plz
+OWO
+
+runtime_error unlock_unlocked '2:1: unlock of unlocked mutex' <<'OWO'
+m itz mutex()! owo
+unlock(m)! owo
+OWO
+
+runtime_error mutex_deadlock '3:1: deadlock: all goroutines are asleep' <<'OWO'
+m itz mutex()! owo
+lock(m)! owo
+lock(m)! owo
+OWO
+
+runtime_error lock_non_mutex '1:1: lock expects a mutex' <<'OWO'
+lock(1)! owo
+OWO
+
+runtime_error unlock_non_mutex '1:1: unlock expects a mutex' <<'OWO'
+unlock(1)! owo
+OWO
+
+build_error shadow_mutex '1:9: duplicate function "mutex"' <<'OWO'
+CALL ME mutex () plz
+OWO

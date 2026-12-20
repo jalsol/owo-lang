@@ -136,3 +136,130 @@ items[0]["total"] itz sum(3, 4)! owo
       (Assign (Element (Index (Name items) (Integer 0)) (Text total))
        (Call sum ((Integer 3) (Integer 4))))))
     |}]
+
+let%expect_test "spawn and channels pass values, drain buffered close, and detect deadlocks" =
+  let ch = R.builtin_chan "c" [| integer 2 |] in
+  R.run_exn (fun () ->
+      R.spawn (fun () ->
+          ignore (R.builtin_send "s1" [| ch; integer 10 |]);
+          ignore (R.builtin_send "s2" [| ch; integer 20 |]);
+          ignore (R.builtin_send "s3" [| ch; integer 30 |]);
+          ignore (R.builtin_close "cl" [| ch |]));
+      show (R.builtin_recv "r1" [| ch |]);
+      show (R.builtin_recv "r2" [| ch |]);
+      show (R.builtin_recv "r3" [| ch |]);
+      show (R.builtin_recv "r4" [| ch |]));
+  (let stuck = R.builtin_chan "stuck" [||] in
+   match R.run_exn (fun () -> ignore (R.builtin_recv "deadlock.owo:2:1" [| stuck |])) with
+   | () -> failwith "expected deadlock"
+   | exception R.Error (loc, msg) -> Stdio.printf "%s: %s\n" loc msg);
+  [%expect {|
+    10
+    20
+    30
+    None
+    deadlock.owo:2:1: deadlock: all goroutines are asleep
+    |}]
+
+let%expect_test "ring of 1000 goroutines passes a token with constant stack" =
+  let n = 1000 in
+  let result = ref R.None_value in
+  R.run_exn (fun () ->
+      let first = R.builtin_chan "ring" [||] in
+      let prev = ref first in
+      for _ = 1 to n do
+        let inp = !prev in
+        let out = R.builtin_chan "ring" [||] in
+        prev := out;
+        R.spawn (fun () ->
+            let value = R.builtin_recv "ring_recv" [| inp |] in
+            let next = R.add "ring_add" value (integer 1) in
+            ignore (R.builtin_send "ring_send" [| out; next |]))
+      done;
+      let last = !prev in
+      R.spawn (fun () -> ignore (R.builtin_send "ring_seed" [| first; integer 0 |]));
+      result := R.builtin_recv "ring_final" [| last |]);
+  show !result;
+  [%expect {|
+    1000
+    |}]
+
+let%test_unit "YEETed tasks execute simultaneously across multiple domains and keep shared objects safe" =
+  if Stdlib.Domain.recommended_domain_count () >= 2 then (
+    let arrived = Stdlib.Atomic.make 0 in
+    let distinct_ids = Stdlib.Atomic.make false in
+    let id_a = Stdlib.Atomic.make (-1) in
+    let id_b = Stdlib.Atomic.make (-1) in
+    R.run_exn (fun () ->
+        (* Barrier without safepoints: only finishes if two domains run simultaneously. *)
+        let enter slot other =
+          let me = (Stdlib.Domain.self () :> int) in
+          Stdlib.Atomic.set slot me;
+          ignore (Stdlib.Atomic.fetch_and_add arrived 1);
+          while Stdlib.Atomic.get arrived < 2 do
+            Stdlib.Domain.cpu_relax ()
+          done;
+          if Stdlib.Atomic.get other <> me then Stdlib.Atomic.set distinct_ids true
+        in
+        R.spawn (fun () -> enter id_a id_b);
+        enter id_b id_a);
+    assert (Stdlib.Atomic.get distinct_ids));
+  let shared = R.object_of [||] in
+  let globals = R.global_frame 1 in
+  let worker_count = 8 in
+  let keys_per_worker = 200 in
+  R.run_exn (fun () ->
+      for worker = 0 to worker_count - 1 do
+        R.spawn (fun () ->
+            for i = 0 to keys_per_worker - 1 do
+              let key = Printf.sprintf "w%d_k%d" worker i in
+              R.set "parallel_set" shared (R.Text key) (integer i);
+              ignore (R.get "parallel_get" shared (R.Text key));
+              R.global_set globals 0 (integer (worker * 1000 + i));
+              ignore (R.global_get globals 0)
+            done)
+      done);
+  for worker = 0 to worker_count - 1 do
+    for i = 0 to keys_per_worker - 1 do
+      let key = Printf.sprintf "w%d_k%d" worker i in
+      assert (R.equal (R.get "verify" shared (R.Text key)) (integer i))
+    done
+  done
+
+let%expect_test "mutex serializes parallel counter increments and catches errors" =
+  let m = R.builtin_mutex "m" [||] in
+  let counter = R.array_of [| integer 0 |] in
+  let workers = 8 in
+  let per_worker = 500 in
+  R.run_exn (fun () ->
+      for _ = 1 to workers do
+        R.spawn (fun () ->
+            for _ = 1 to per_worker do
+              ignore (R.builtin_lock "lk" [| m |]);
+              let next = R.add "inc" (R.get "rd" counter (integer 0)) (integer 1) in
+              R.set "wr" counter (integer 0) next;
+              ignore (R.builtin_unlock "ul" [| m |])
+            done)
+      done);
+  show (R.get "final" counter (integer 0));
+  show m;
+  show (R.Boolean (R.equal m m));
+  show (R.Boolean (R.equal m (R.builtin_mutex "m2" [||])));
+  (match R.run_exn (fun () -> ignore (R.builtin_unlock "u.owo:1:1" [| m |])) with
+   | () -> failwith "expected unlock error"
+   | exception R.Error (loc, msg) -> Stdio.printf "%s: %s\n" loc msg);
+  (match
+     R.run_exn (fun () ->
+         ignore (R.builtin_lock "d.owo:1:1" [| m |]);
+         ignore (R.builtin_lock "d.owo:2:1" [| m |]))
+   with
+   | () -> failwith "expected mutex deadlock"
+   | exception R.Error (loc, msg) -> Stdio.printf "%s: %s\n" loc msg);
+  [%expect {|
+    4000
+    <mutex>
+    riu
+    phake
+    u.owo:1:1: unlock of unlocked mutex
+    d.owo:2:1: deadlock: all goroutines are asleep
+    |}]

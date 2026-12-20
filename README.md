@@ -57,6 +57,7 @@ Use `int(name)` for arithmetic on signed decimal input.
 - [Loops, if/else and switch](examples/control.owo)
 - [Functions](examples/functions.owo) and [recursive factorial](examples/factorial.owo)
 - [Console input and conversion](examples/input.owo)
+- [Concurrency with goroutines and channels](examples/concurrency.owo)
 
 Run `dune runtest` with Bash and the native OCaml toolchain available. It
 runs PPX Expect snapshots for diagnostics, parsed syntax and runtime output, plus

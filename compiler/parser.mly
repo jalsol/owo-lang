@@ -11,10 +11,15 @@ let invocation expression =
   match expression.node with
   | Call _ -> Invoke expression
   | _ -> Source.error expression.span "expected a standalone function call"
+
+let spawn expression =
+  match expression.node with
+  | Call _ -> Spawn expression
+  | _ -> Source.error expression.span "expected a function call after YEET"
 %}
 
-%token EOF PRINT END DECLARE ITZ IF ELSE WHILE FOR IN
-%token SWITCH CASE DEFAULT FUNCTION RETURN INPUT PLZ
+%token EOF PRINT END DECLARE GLOBAL ITZ IF ELSE WHILE FOR IN
+%token SWITCH CASE DEFAULT FUNCTION RETURN INPUT PLZ SPAWN
 %token PLUS MINUS MULTIPLY DIVIDE LESS EQUAL
 %token LPAREN RPAREN LBRACKET RBRACKET LBRACE RBRACE COMMA COLON QUESTION
 %token TRUE FALSE
@@ -35,9 +40,11 @@ located_name:
 
 statement:
   | DECLARE name = IDENT END { at $startpos $endpos (Declare name) }
+  | GLOBAL name = IDENT END { at $startpos $endpos (Global name) }
   | lhs = named_postfix ITZ expr = expression END
       { at $startpos $endpos (Assign (assignment lhs, expr)) }
   | expr = named_postfix END { at $startpos $endpos (invocation expr) }
+  | SPAWN expr = named_postfix END { at $startpos $endpos (spawn expr) }
   | PRINT expr = expression END { at $startpos $endpos (Print expr) }
   | INPUT name = IDENT END { at $startpos $endpos (Input name) }
   | RETURN expr = expression END { at $startpos $endpos (Return expr) }

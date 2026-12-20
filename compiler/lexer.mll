@@ -17,6 +17,7 @@ let phrases = function
   | "im" -> [(["in"; "a"; "loop"; "omg"; "while"], WHILE)]
   | "aaa" -> [(["im"; "looping"; "for"], FOR)]
   | "CALL" -> [(["ME"], FUNCTION)]
+  | "MR" -> [(["WORLDWIDE"], GLOBAL)]
   | "HERE'S" -> [(["UR"], RETURN)]
   | "OMG" -> [(["NO"; "WAY"], DEFAULT); (["itz"], CASE)]
   | _ -> []
@@ -27,6 +28,7 @@ let single span = function
   | Word "Iz" -> IF
   | Word "in" -> IN
   | Word "GIMME" -> INPUT
+  | Word "YEET" -> SPAWN
   | Word "riu" -> TRUE
   | Word "phake" -> FALSE
   | Word "pluz" -> PLUS

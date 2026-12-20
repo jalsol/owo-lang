@@ -21,7 +21,7 @@ Keywords are case-sensitive. Identifiers start with an ASCII letter or underscor
 
 `I haz a name! owo` reserves a binding without initializing it. `name itz expr! owo` creates or updates the binding and can change its type. Assignment may be used without a declaration. A second explicit declaration in the same scope is a build error. Reading an uninitialized or unknown name fails when the read executes.
 
-Top-level statements share a global scope. Each function invocation has its own frame. Parameters, declarations, plain assignment targets, input targets, and loop variables designate locals throughout a function, including before their first assignment. Other name reads use the global scope. Branches and loops use the enclosing scope, so a binding assigned in a branch is visible after that branch runs.
+Top-level statements share a global scope. Each function invocation has its own frame. Parameters, declarations, plain assignment targets, input targets, and loop variables designate locals throughout a function, including before their first assignment. Use `MR WORLDWIDE name! owo` inside a function to route assignments, reads, input targets, and loop variables for `name` to the global scope instead. Other name reads use the global scope. Branches and loops use the enclosing scope, so a binding assigned in a branch is visible after that branch runs.
 
 ## Values and expressions
 
@@ -107,6 +107,25 @@ Define top-level functions with `CALL ME name (params)` and close them with `plz
 `GIMME name! owo` binds a line of input as text, preserving whitespace and leading zeros while removing the line ending. The final line may end at EOF without a line terminator. A read with no remaining input raises an error. The built-in `int(text)` accepts decimal digits with an optional leading sign. Convert input explicitly before using it in arithmetic.
 
 `scream out loud expr! owo` writes the value to stdout followed by a newline. Plain text is printed directly. Text nested in a collection is quoted, object fields are displayed in key order, and a recursive collection reference is abbreviated with an ellipsis.
+
+### Concurrency
+
+`YEET name(args)! owo` spawns a lightweight concurrent task (similar to a goroutine). Arguments are evaluated left to right on the spawning task before the task starts, and the program waits for all spawned tasks to finish before exiting. Uncaught runtime errors in any task terminate the program with that task's source location on stderr.
+
+Built-in channel operations coordinate tasks:
+
+- `chan()` creates an unbuffered channel; `chan(capacity)` creates a buffered channel with a non-negative integer capacity.
+- `send(ch, value)` sends a value, blocking when unbuffered with no receiver or when the buffer is full. Sending on a closed channel raises a runtime error.
+- `recv(ch)` receives a value, blocking until a value is available or the channel is closed. Receiving from a closed, drained channel returns `None`.
+- `close(ch)` closes the channel, waking blocked receivers with `None` and blocked senders with a runtime error. Closing an already-closed channel raises a runtime error.
+
+Channels are truthy, use identity equality, and format as `<channel>`. Built-in mutexes provide mutual exclusion for shared state:
+
+- `mutex()` creates an unlocked mutex.
+- `lock(m)` acquires the mutex, suspending the calling task (without blocking its OS domain) when contended.
+- `unlock(m)` releases the mutex and wakes the next FIFO waiter; unlocking an unlocked mutex raises a runtime error.
+
+Mutexes are truthy, use identity equality, and format as `<mutex>`. The runtime scheduler distributes tasks across multiple OCaml 5 `Domain`s (configurable via `OWO_PROCS`, defaulting to `Domain.recommended_domain_count ()`) using a shared FIFO run queue, OCaml 5 effects, domain-local safepoint budgets on loop iterations and function calls, and global deadlock detection when all live tasks are blocked on channels or mutexes with no pending stdin read. Shared globals use atomics, objects use per-object mutexes, channels and mutexes use internal mutexes, and console I/O is serialized so parallel tasks remain race-safe.
 
 ### Example from stdin
 
